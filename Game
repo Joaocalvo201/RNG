@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Jogo RNG</title>
+<style>
+  body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background-color: #fff;
+  }
+  #gameCanvas {
+    border: 1px solid black;
+    margin-top: 20px;
+    background-color: white;
+  }
+  button {
+    margin: 10px;
+    padding: 10px 20px;
+    font-size: 18px;
+    cursor: pointer;
+    border: none;
+    border-radius: 5px;
+  }
+  button.active {
+    background-color: green;
+    color: white;
+  }
+  button.inactive {
+    background-color: darkred;
+    color: white;
+  }
+  #rarityText {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    color: rgb(150,150,150);
+    font-weight: bold;
+    font-size: 20px;
+  }
+</style>
+</head>
+<body>
+
+<div id="rarityText">Raridade do Fundo: 0/0</div>
+<canvas id="gameCanvas" width="725" height="600"></canvas>
+<div>
+  <button id="spinBtn">Girar</button>
+  <button id="autoBtn">Auto OFF</button>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const WIDTH = canvas.width;
+const HEIGHT = canvas.height;
+
+// Cores
+const WHITE = '#FFFFFF';
+const LIGHT_GREEN = '#90EE90';
+const GRAY = '#A9A9A9';
+const GREEN = '#008000';
+const PURPLE = '#800080';
+const RUBY = '#E0115F';
+const YELLOW = '#A9A940';
+const ORANGE = '#FF8000';
+const BLUE = '#4040A9';
+const BLACK = '#000000';
+const RAINBOW = [RUBY, ORANGE, YELLOW, LIGHT_GREEN, GREEN, BLUE, PURPLE];
+
+// Probabilidades
+const rarities = [
+  {name: 'Common', color: WHITE, prob: 0.5},
+  {name: 'Uncommon', color: LIGHT_GREEN, prob: 0.25},
+  {name: 'Good', color: GRAY, prob: 0.2},
+  {name: 'Natural', color: GREEN, prob: 0.125},
+  {name: 'Ultra', color: PURPLE, prob: 0.1},
+  {name: 'Ruby', color: RUBY, prob: 0.05},
+  {name: 'Sun', color: YELLOW, prob: 0.02},
+  {name: 'Orange', color: ORANGE, prob: 0.01},
+  {name: 'Sad', color: BLUE, prob: 0.004},
+  {name: 'RGB', color: RAINBOW, prob: 0.003}
+];
+
+let spinning = false;
+let autoSpin = false;
+let pendingAutoStop = false;
+let spinCount = 0;
+let twoXActive = false;
+let rgbActive = false;
+let rainbowIndex = 0;
+let result = 'Clique em Girar';
+let bgColor = WHITE;
+let bgRarity = '0/0';
+let lastSpinTime = 0;
+
+const spinBtn = document.getElementById('spinBtn');
+const autoBtn = document.getElementById('autoBtn');
+const rarityTextDiv = document.getElementById('rarityText');
+
+function rollRarity(lucky=false) {
+  let chances = rarities.map(r => ({
+    ...r,
+    prob: lucky ? r.prob*2 : r.prob
+  }));
+  const total = chances.reduce((a,b)=>a+b.prob,0);
+  let rand = Math.random()*total;
+  let cumulative = 0;
+  for(let r of chances){
+    cumulative += r.prob;
+    if(rand <= cumulative){
+      if(Array.isArray(r.color)){
+        return {name: r.name, color: r.color[Math.floor(Math.random()*r.color.length)]};
+      }
+      return {name: r.name, color: r.color};
+    }
+  }
+  return {name:'Common', color:WHITE};
+}
+
+function getChance(rarityName){
+  const r = rarities.find(r=>r.name===rarityName);
+  return r ? `1/${Math.round(1/r.prob)}` : '0/0';
+}
+
+function startSpin(){
+  if(spinning) return;
+  spinning = true;
+  lastSpinTime = Date.now();
+}
+
+spinBtn.onclick = () => startSpin();
+
+autoBtn.onclick = () => {
+  if(autoSpin){
+    pendingAutoStop = true;
+  } else {
+    autoSpin = true;
+    pendingAutoStop = false;
+  }
+  updateAutoButton();
+}
+
+function updateAutoButton() {
+  if(autoSpin){
+    autoBtn.innerText = "Auto ON";
+    autoBtn.classList.add('active');
+    autoBtn.classList.remove('inactive');
+  } else {
+    autoBtn.innerText = "Auto OFF";
+    autoBtn.classList.add('inactive');
+    autoBtn.classList.remove('active');
+  }
+}
+
+// Inicializa o botão
+updateAutoButton();
+
+function update(){
+  const now = Date.now();
+  
+  // Auto-spin
+  if(autoSpin && !spinning && (now - lastSpinTime) >= 550){
+    startSpin();
+  }
+
+  // Girando
+  if(spinning){
+    if(now - lastSpinTime >= 4500){ // duração do giro
+      if(spinCount+1 === 10){
+        twoXActive = true;
+        spinCount = 0;
+      } else {
+        spinCount++;
+        twoXActive = false;
+      }
+      const lucky = twoXActive;
+      const roll = rollRarity(lucky);
+      result = roll.name;
+      bgColor = roll.color;
+      if(result === 'RGB'){
+        rgbActive = true;
+      } else {
+        rgbActive = false;
+        bgRarity = result;
+      }
+      spinning = false;
+      lastSpinTime = now;
+      if(pendingAutoStop){
+        autoSpin = false;
+        pendingAutoStop = false;
+        updateAutoButton();
+      }
+    }
+  }
+
+  // RGB effect suave
+  if(rgbActive){
+    const t = rainbowIndex * 0.1;
+    const r = Math.floor(127 + 128 * Math.sin(t));
+    const g = Math.floor(127 + 128 * Math.sin(t + 2));
+    const b = Math.floor(127 + 128 * Math.sin(t + 4));
+    bgColor = `rgb(${r},${g},${b})`;
+    rainbowIndex++;
+  }
+
+  draw();
+  requestAnimationFrame(update);
+}
+
+function draw(){
+  // Fundo
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(0,0,WIDTH,HEIGHT);
+
+  // Raridade no canto superior
+  ctx.fillStyle = 'rgb(150,150,150)';
+  ctx.font = '20px Arial';
+  ctx.fillText(`Raridade do Fundo: ${bgRarity} ${getChance(bgRarity)}`, 10, 30);
+
+  // Resultado
+  ctx.fillStyle = BLACK;
+  ctx.font = '28px Arial';
+  ctx.fillText(`Resultado: ${result}`, WIDTH/2 - 100, HEIGHT/2 - 100);
+
+  // Contador
+  const counterText = twoXActive ? '2x Sorte' : `${spinCount}/10`;
+  ctx.fillText(`Giros: ${counterText}`, WIDTH/2 - 50, HEIGHT/2 - 60);
+}
+
+// Iniciar loop
+update();
+</script>
+
+</body>
+</html>
